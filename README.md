@@ -1,4 +1,4 @@
-# Wayfarer — Multi-Agent Travel Planner
+# Multi-Agent Travel Planner
 
 A multi-agent travel planning web app built with **LangGraph**, **Groq**, **Tavily Search**, **free flight & weather APIs**, **PostgreSQL** long-term memory (`langgraph-checkpoint-postgres`), and **FastAPI**.
 
