@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncGenerator
@@ -98,16 +99,45 @@ class ExportPdfRequest(BaseModel):
     markdown: str = ""
 
 
+CLIENT_COOKIE_NAME = "wayfarer_client_id"
+CLIENT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # 1 year
+
+
+def _get_or_create_client_id(request: Request) -> tuple[str, bool]:
+    existing = (request.cookies.get(CLIENT_COOKIE_NAME) or "").strip()
+    if re.fullmatch(r"[0-9a-f]{32}", existing):
+        return existing, False
+    return uuid.uuid4().hex, True
+
+
+def _attach_client_cookie(response: Any, request: Request, client_id: str, is_new: bool) -> Any:
+    if is_new:
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme).lower()
+        response.set_cookie(
+            key=CLIENT_COOKIE_NAME,
+            value=client_id,
+            max_age=CLIENT_COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            secure=(proto == "https"),
+            path="/",
+        )
+    return response
+
+
 # Page & Health Routes
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request=request, name="index.html")
+    client_id, is_new = _get_or_create_client_id(request)
+    resp = templates.TemplateResponse(request=request, name="index.html")
+    return _attach_client_cookie(resp, request, client_id, is_new)
 
 
 @app.get("/api/health")
-async def health() -> JSONResponse:
+async def health(request: Request) -> JSONResponse:
+    client_id, is_new = _get_or_create_client_id(request)
     get_travel_graph()
-    return JSONResponse(
+    resp = JSONResponse(
         {
             "ok": True,
             "database": DB_STATUS,
@@ -121,6 +151,7 @@ async def health() -> JSONResponse:
             ),
         }
     )
+    return _attach_client_cookie(resp, request, client_id, is_new)
 
 
 # Multi-Agent Workflow Endpoints
@@ -161,8 +192,9 @@ def _sse(event: str, data: dict[str, Any]) -> str:
 
 
 @app.post("/api/plan/stream")
-async def stream_trip_plan(payload: TripRequest) -> StreamingResponse:
+async def stream_trip_plan(payload: TripRequest, request: Request) -> StreamingResponse:
     """Stream LangGraph node progress over Server-Sent Events."""
+    client_id, is_new = _get_or_create_client_id(request)
 
     async def event_generator() -> AsyncGenerator[str, None]:
         loop = asyncio.get_running_loop()
@@ -251,7 +283,7 @@ async def stream_trip_plan(payload: TripRequest) -> StreamingResponse:
 
                 plan = final_state_data.get("structured_plan") or {}
                 markdown = final_state_data.get("final_response") or ""
-                save_session_metadata(thread_id, plan, payload.model_dump())
+                save_session_metadata(thread_id, plan, payload.model_dump(), client_id=client_id)
 
                 emit(
                     "complete",
@@ -280,7 +312,7 @@ async def stream_trip_plan(payload: TripRequest) -> StreamingResponse:
 
         await task
 
-    return StreamingResponse(
+    resp = StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
         headers={
@@ -289,19 +321,21 @@ async def stream_trip_plan(payload: TripRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+    return _attach_client_cookie(resp, request, client_id, is_new)
 
 
 @app.post("/api/plan")
-async def generate_trip_plan(payload: TripRequest) -> JSONResponse:
+async def generate_trip_plan(payload: TripRequest, request: Request) -> JSONResponse:
     """Non-streaming JSON endpoint."""
+    client_id, is_new = _get_or_create_client_id(request)
     try:
         graph = get_travel_graph()
         thread_id, initial_state = make_initial_state(payload.model_dump())
         config = {"configurable": {"thread_id": thread_id}}
         result = await asyncio.to_thread(graph.invoke, initial_state, config)
         plan = result.get("structured_plan") or {}
-        save_session_metadata(thread_id, plan, payload.model_dump())
-        return JSONResponse(
+        save_session_metadata(thread_id, plan, payload.model_dump(), client_id=client_id)
+        resp = JSONResponse(
             {
                 "thread_id": thread_id,
                 "plan": plan,
@@ -309,19 +343,21 @@ async def generate_trip_plan(payload: TripRequest) -> JSONResponse:
                 "llm_calls": result.get("llm_calls", 4),
             }
         )
+        return _attach_client_cookie(resp, request, client_id, is_new)
     except Exception as exc:
         logger.exception("Trip generation failed")
         raise HTTPException(status_code=500, detail=str(exc))
 
 
 @app.post("/api/followup")
-async def followup_refinement(payload: FollowUpRequest) -> JSONResponse:
-    """Refine a saved trip using its PostgreSQL checkpoint."""
+async def followup_refinement(payload: FollowUpRequest, request: Request) -> JSONResponse:
+    """Refine a saved trip owned by the current browser."""
+    client_id, is_new = _get_or_create_client_id(request)
     try:
         updated = await asyncio.to_thread(
-            refine_existing_plan, payload.thread_id, payload.message
+            refine_existing_plan, payload.thread_id, payload.message, client_id
         )
-        return JSONResponse(updated)
+        return _attach_client_cookie(JSONResponse(updated), request, client_id, is_new)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
@@ -329,25 +365,31 @@ async def followup_refinement(payload: FollowUpRequest) -> JSONResponse:
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-# Saved Trips API
+# Saved Trips API (scoped per browser cookie)
 @app.get("/api/sessions")
-async def get_sessions() -> JSONResponse:
+async def get_sessions(request: Request) -> JSONResponse:
+    client_id, is_new = _get_or_create_client_id(request)
     get_travel_graph()
-    sessions = await asyncio.to_thread(list_saved_sessions, 25)
-    return JSONResponse({"database": DB_STATUS, "sessions": sessions})
+    sessions = await asyncio.to_thread(list_saved_sessions, client_id, 25)
+    resp = JSONResponse({"database": DB_STATUS, "sessions": sessions})
+    return _attach_client_cookie(resp, request, client_id, is_new)
 
 
 @app.get("/api/sessions/{thread_id}")
-async def get_session(thread_id: str) -> JSONResponse:
-    data = await asyncio.to_thread(load_session_state, thread_id)
+async def get_session(thread_id: str, request: Request) -> JSONResponse:
+    client_id, _ = _get_or_create_client_id(request)
+    data = await asyncio.to_thread(load_session_state, thread_id, client_id)
     if not data:
         raise HTTPException(status_code=404, detail="Saved trip not found.")
     return JSONResponse(data)
 
 
 @app.delete("/api/sessions/{thread_id}")
-async def remove_session(thread_id: str) -> JSONResponse:
-    ok = await asyncio.to_thread(delete_saved_session, thread_id)
+async def remove_session(thread_id: str, request: Request) -> JSONResponse:
+    client_id, _ = _get_or_create_client_id(request)
+    ok = await asyncio.to_thread(delete_saved_session, thread_id, client_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Saved trip not found.")
     return JSONResponse({"deleted": ok, "thread_id": thread_id})
 
 

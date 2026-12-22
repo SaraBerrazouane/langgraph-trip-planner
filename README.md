@@ -35,7 +35,7 @@ Your-Trip-Planner-/
 START → flight_agent → hotel_agent → itinerary_agent → final_agent → END
 ```
 
-Each node updates the shared `TravelState` and saves checkpoints to PostgreSQL via `PostgresSaver`. You can reload saved trips from the **Saved Trips** drawer and ask follow-up questions to refine an existing itinerary.
+Each node updates the shared `TravelState` and saves checkpoints to PostgreSQL via `PostgresSaver`. Saved trips are isolated per browser using an anonymous `HttpOnly` cookie (`wayfarer_client_id`), so each visitor only sees and edits their own trips.
 
 ---
 

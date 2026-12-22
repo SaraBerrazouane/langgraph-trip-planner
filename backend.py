@@ -678,12 +678,13 @@ DB_STATUS: dict[str, Any] = {
 
 
 def _init_session_table(pool: Any) -> None:
-    """Create the trip_sessions metadata table alongside LangGraph checkpoint tables."""
+    """Create the trip_sessions table and ensure client_id isolation column exists."""
     with pool.connection() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS trip_sessions (
                 thread_id TEXT PRIMARY KEY,
+                client_id TEXT NOT NULL DEFAULT 'legacy',
                 trip_title TEXT NOT NULL,
                 origin TEXT NOT NULL,
                 destination TEXT NOT NULL,
@@ -696,6 +697,13 @@ def _init_session_table(pool: Any) -> None:
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
             """
+        )
+        # Migrate existing tables created before client_id existed
+        conn.execute(
+            "ALTER TABLE trip_sessions ADD COLUMN IF NOT EXISTS client_id TEXT NOT NULL DEFAULT 'legacy';"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_trip_sessions_client_updated ON trip_sessions (client_id, updated_at DESC);"
         )
 
 
@@ -778,7 +786,12 @@ def get_travel_graph() -> Any:
 _MEMORY_SESSIONS: dict[str, dict[str, Any]] = {}
 
 
-def save_session_metadata(thread_id: str, plan: dict[str, Any], payload: dict[str, Any]) -> None:
+def save_session_metadata(
+    thread_id: str,
+    plan: dict[str, Any],
+    payload: dict[str, Any],
+    client_id: str = "legacy",
+) -> None:
     title = plan.get("trip_title") or f"{payload.get('days', 7)} Days in {payload.get('destination', 'Trip')}"
     budget = plan.get("budget_breakdown") or {}
     total_display = budget.get("total_display") or ""
@@ -790,15 +803,17 @@ def save_session_metadata(thread_id: str, plan: dict[str, Any], payload: dict[st
                 conn.execute(
                     """
                     INSERT INTO trip_sessions
-                        (thread_id, trip_title, origin, destination, days, travelers, budget_style, currency, total_display, updated_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                        (thread_id, client_id, trip_title, origin, destination, days, travelers, budget_style, currency, total_display, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
                     ON CONFLICT (thread_id) DO UPDATE SET
                         trip_title = EXCLUDED.trip_title,
                         total_display = EXCLUDED.total_display,
-                        updated_at = NOW();
+                        updated_at = NOW()
+                    WHERE trip_sessions.client_id = EXCLUDED.client_id;
                     """,
                     (
                         thread_id,
+                        client_id,
                         title,
                         payload.get("origin", ""),
                         payload.get("destination", ""),
@@ -815,6 +830,7 @@ def save_session_metadata(thread_id: str, plan: dict[str, Any], payload: dict[st
 
     _MEMORY_SESSIONS[thread_id] = {
         "thread_id": thread_id,
+        "client_id": client_id,
         "trip_title": title,
         "origin": payload.get("origin", ""),
         "destination": payload.get("destination", ""),
@@ -827,7 +843,25 @@ def save_session_metadata(thread_id: str, plan: dict[str, Any], payload: dict[st
     }
 
 
-def list_saved_sessions(limit: int = 20) -> list[dict[str, Any]]:
+def _session_belongs_to(thread_id: str, client_id: str) -> bool:
+    """Verify that thread_id is owned by the given browser client_id."""
+    if DB_STATUS.get("connected") and _pool is not None:
+        try:
+            with _pool.connection() as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM trip_sessions WHERE thread_id = %s AND client_id = %s;",
+                    (thread_id, client_id),
+                ).fetchone()
+                return row is not None
+        except Exception as exc:
+            logger.warning("Failed to verify session ownership for %s: %s", thread_id, exc)
+            return False
+
+    rec = _MEMORY_SESSIONS.get(thread_id)
+    return bool(rec and rec.get("client_id") == client_id)
+
+
+def list_saved_sessions(client_id: str, limit: int = 20) -> list[dict[str, Any]]:
     if DB_STATUS.get("connected") and _pool is not None:
         try:
             with _pool.connection() as conn:
@@ -836,10 +870,11 @@ def list_saved_sessions(limit: int = 20) -> list[dict[str, Any]]:
                     SELECT thread_id, trip_title, origin, destination, days, travelers,
                            budget_style, currency, total_display, created_at, updated_at
                     FROM trip_sessions
+                    WHERE client_id = %s
                     ORDER BY updated_at DESC
                     LIMIT %s;
                     """,
-                    (limit,),
+                    (client_id, limit),
                 ).fetchall()
                 result = []
                 for row in rows:
@@ -853,13 +888,15 @@ def list_saved_sessions(limit: int = 20) -> list[dict[str, Any]]:
         except Exception as exc:
             logger.warning("Failed to list Postgres sessions: %s", exc)
 
-    items = list(_MEMORY_SESSIONS.values())
+    items = [s for s in _MEMORY_SESSIONS.values() if s.get("client_id") == client_id]
     items.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
     return items[:limit]
 
 
-def load_session_state(thread_id: str) -> dict[str, Any] | None:
+def load_session_state(thread_id: str, client_id: str) -> dict[str, Any] | None:
     graph = get_travel_graph()
+    if not _session_belongs_to(thread_id, client_id):
+        return None
     try:
         snapshot = graph.get_state({"configurable": {"thread_id": thread_id}})
         if not snapshot or not snapshot.values:
@@ -879,31 +916,40 @@ def load_session_state(thread_id: str) -> dict[str, Any] | None:
         return None
 
 
-def delete_saved_session(thread_id: str) -> bool:
+def delete_saved_session(thread_id: str, client_id: str) -> bool:
+    if not _session_belongs_to(thread_id, client_id):
+        return False
     deleted = False
     if DB_STATUS.get("connected") and _pool is not None:
         try:
             with _pool.connection() as conn:
-                conn.execute("DELETE FROM trip_sessions WHERE thread_id = %s;", (thread_id,))
-                # Remove checkpoint rows for this thread
-                for tbl in ("checkpoint_writes", "checkpoint_blobs", "checkpoints"):
-                    try:
-                        conn.execute(f"DELETE FROM {tbl} WHERE thread_id = %s;", (thread_id,))
-                    except Exception:
-                        pass
-            deleted = True
+                cur = conn.execute(
+                    "DELETE FROM trip_sessions WHERE thread_id = %s AND client_id = %s;",
+                    (thread_id, client_id),
+                )
+                if cur.rowcount:
+                    # Remove checkpoint rows for this thread
+                    for tbl in ("checkpoint_writes", "checkpoint_blobs", "checkpoints"):
+                        try:
+                            conn.execute(f"DELETE FROM {tbl} WHERE thread_id = %s;", (thread_id,))
+                        except Exception:
+                            pass
+                    deleted = True
         except Exception as exc:
             logger.warning("Failed to delete Postgres session %s: %s", thread_id, exc)
 
-    if thread_id in _MEMORY_SESSIONS:
+    rec = _MEMORY_SESSIONS.get(thread_id)
+    if rec and rec.get("client_id") == client_id:
         del _MEMORY_SESSIONS[thread_id]
         deleted = True
     return deleted
 
 
-def refine_existing_plan(thread_id: str, followup_message: str) -> dict[str, Any]:
+def refine_existing_plan(thread_id: str, followup_message: str, client_id: str) -> dict[str, Any]:
     """Refine an existing checkpointed trip plan from a follow-up message."""
     graph = get_travel_graph()
+    if not _session_belongs_to(thread_id, client_id):
+        raise ValueError("No saved trip found for this browser.")
     config = {"configurable": {"thread_id": thread_id}}
     snapshot = graph.get_state(config)
     if not snapshot or not snapshot.values or not snapshot.values.get("structured_plan"):
@@ -981,6 +1027,7 @@ Return ONLY the updated valid JSON object."""
             "budget_style": vals.get("budget_style", "Mid-Range"),
             "currency": vals.get("currency", "USD"),
         },
+        client_id=client_id,
     )
 
     return {
