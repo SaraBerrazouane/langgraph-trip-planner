@@ -1,0 +1,29 @@
+# LangGraph, LangChain, Groq, and Tavily dependencies.
+# Core orchestration
+langgraph>=1.0.0
+langchain>=1.0.0
+langchain-core>=1.0.0
+langchain-groq>=1.0.0
+langchain-community>=0.4.0
+langchain-tavily>=0.2.0
+tavily-python>=0.7.0
+
+# PostgreSQL checkpointing
+psycopg[binary]>=3.2.0
+psycopg_pool>=3.2.0
+langgraph-checkpoint-postgres>=3.0.0
+
+# Airport, country, and HTTP utilities
+airportsdata>=20250101
+pycountry>=24.6.1
+requests>=2.32.0
+python-dotenv>=1.0.1
+
+# Web server and templates
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+jinja2>=3.1.4
+pydantic>=2.9.0
+
+# PDF export
+reportlab>=4.2.5

@@ -1,0 +1,634 @@
+<!-- Travel planner UI: boarding-pass form, 4-agent SSE progress tracker, 6-section report, and saved trips drawer. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wayfarer — Multi-Agent Travel Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Ambient background clouds -->
+  <div class="sky-backdrop" aria-hidden="true">
+    <svg class="cloud cloud-1" viewBox="0 0 180 60" fill="none">
+      <path d="M22 48h134a14 14 0 0 0 2-28 24 24 0 0 0-45-8 20 20 0 0 0-34 4 17 17 0 0 0-28 11 13 13 0 0 0-29 21Z" fill="currentColor"/>
+    </svg>
+    <svg class="cloud cloud-2" viewBox="0 0 160 54" fill="none">
+      <path d="M18 44h120a12 12 0 0 0 3-24 21 21 0 0 0-40-7 16 16 0 0 0-30 5 14 14 0 0 0-26 9 11 11 0 0 0-27 17Z" fill="currentColor"/>
+    </svg>
+    <svg class="cloud cloud-3" viewBox="0 0 140 48" fill="none">
+      <path d="M16 40h106a11 11 0 0 0 1-22 18 18 0 0 0-35-6 14 14 0 0 0-25 4 12 12 0 0 0-23 9 10 10 0 0 0-24 15Z" fill="currentColor"/>
+    </svg>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" id="brandHomeBtn">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+            <path d="M7.5 16.5L21 9.5L15 21.5L13.2 15.5L7.5 16.5Z" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Wayfarer</span>
+          <span class="brand-sub">Your Trip Planner</span>
+        </span>
+      </a>
+
+      <div class="header-actions">
+        <div class="db-pill" id="dbStatusPill" title="Checking persistence status...">
+          <span class="db-dot"></span>
+          <span id="dbStatusText">Connecting...</span>
+        </div>
+        <button type="button" class="btn btn-ghost" id="openHistoryBtn">
+          <svg viewBox="0 0 20 20" fill="none" class="icon-sm">
+            <path d="M3 10a7 7 0 1 0 2-4.9L3 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3 3v4h4M10 6.5V10l2.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Saved Trips</span>
+          <span class="badge-count" id="savedCountBadge">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-shell">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow">
+          <span class="eyebrow-stamp">LANGGRAPH · 4 AGENTS · 100% FREE APIS</span>
+        </div>
+        <h1 class="hero-title">
+          Plan the whole trip<br />
+          <em>without twenty open tabs.</em>
+        </h1>
+        <p class="hero-desc">
+          Tell us where you're flying from and where you dream of going. Our four specialized travel agents coordinate live free flight radar, neighborhood hotel research, weather-aware itineraries, and realistic budgets into one printable guide.
+        </p>
+      </div>
+
+      <!-- Postcard travel illustration -->
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 360 220" class="hero-svg" fill="none">
+          <!-- Dotted flight arc -->
+          <path class="hero-arc" d="M38 158 C 110 26, 250 28, 318 118" stroke="#D45D3A" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round"/>
+          <!-- Moving paper plane along arc -->
+          <g class="hero-plane-mover">
+            <g transform="translate(-14,-11)">
+              <path d="M2 13L27 3L17 21L13.5 13.5L2 13Z" fill="#D45D3A"/>
+              <path d="M13.5 13.5L27 3L16 14.5" fill="#9E3C21" opacity="0.45"/>
+            </g>
+          </g>
+          <!-- Compass rose stamp -->
+          <g class="compass-spin" transform="translate(270 158)">
+            <circle cx="0" cy="0" r="34" stroke="#1F6E78" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.5"/>
+            <circle cx="0" cy="0" r="24" stroke="#1F6E78" stroke-width="1" opacity="0.35"/>
+            <path d="M0 -18 L4 -4 L18 0 L4 4 L0 18 L-4 4 L-18 0 L-4 -4 Z" fill="#1F6E78" opacity="0.16"/>
+            <path d="M0 -18 L3 0 L0 18 L-3 0 Z" fill="#1F6E78"/>
+            <circle cx="0" cy="0" r="3" fill="#FAF6EF" stroke="#1F6E78" stroke-width="1.4"/>
+          </g>
+          <!-- Departure pin -->
+          <g transform="translate(38 158)">
+            <circle cx="0" cy="0" r="10" fill="#1F6E78" opacity="0.16" class="pulse-ring"/>
+            <circle cx="0" cy="0" r="5" fill="#1F6E78"/>
+            <text x="0" y="23" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#1E242B" font-weight="600">HOME</text>
+          </g>
+          <!-- Destination luggage/stamp postcard -->
+          <g transform="translate(296 92) rotate(7)">
+            <rect x="0" y="0" width="52" height="36" rx="5" fill="#FFFFFF" stroke="#E6DDD0" stroke-width="1.5"/>
+            <rect x="6" y="6" width="20" height="24" rx="2" fill="#F6E6DC"/>
+            <circle cx="16" cy="15" r="5" fill="#D99B26"/>
+            <path d="M6 26 L13 19 L19 24 L26 17 L26 30 H6Z" fill="#1F6E78" opacity="0.7"/>
+            <line x1="31" y1="12" x2="45" y2="12" stroke="#D5CAB9" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="31" y1="18" x2="43" y2="18" stroke="#D5CAB9" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="31" y1="24" x2="39" y2="24" stroke="#D5CAB9" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+          <!-- Arrival pin -->
+          <g transform="translate(318 118)">
+            <circle cx="0" cy="0" r="6" fill="#D45D3A"/>
+            <circle cx="0" cy="0" r="2.5" fill="#FFFFFF"/>
+          </g>
+          <!-- Mini sun -->
+          <g transform="translate(174 36)" class="sun-bob">
+            <circle cx="0" cy="0" r="10" fill="#F2C86A"/>
+            <g stroke="#D99B26" stroke-width="1.5" stroke-linecap="round">
+              <line x1="0" y1="-16" x2="0" y2="-13"/>
+              <line x1="0" y1="13" x2="0" y2="16"/>
+              <line x1="-16" y1="0" x2="-13" y2="0"/>
+              <line x1="13" y1="0" x2="16" y2="0"/>
+              <line x1="-11" y1="-11" x2="-9" y2="-9"/>
+              <line x1="9" y1="9" x2="11" y2="11"/>
+              <line x1="-11" y1="11" x2="-9" y2="9"/>
+              <line x1="9" y1="-9" x2="11" y2="-11"/>
+            </g>
+          </g>
+          <!-- Small floating luggage tag -->
+          <g transform="translate(94 128) rotate(-8)" class="tag-sway">
+            <rect x="0" y="0" width="46" height="24" rx="4" fill="#1E242B"/>
+            <circle cx="8" cy="12" r="2.5" fill="#FAF6EF"/>
+            <text x="15" y="15.5" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#FAF6EF" font-weight="600">TRIP</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Trip request form -->
+    <section class="planner-card" id="plannerCard">
+      <div class="ticket-notch ticket-notch-left" aria-hidden="true"></div>
+      <div class="ticket-notch ticket-notch-right" aria-hidden="true"></div>
+
+      <div class="planner-card-head">
+        <div>
+          <span class="ticket-label">BOARDING REQUEST</span>
+          <h2 class="planner-heading">Where are we headed?</h2>
+        </div>
+        <div class="quick-routes" aria-label="Quick sample routes">
+          <span class="quick-label">Try:</span>
+          <button type="button" class="route-chip" data-from="Casablanca, Morocco" data-to="Japan" data-days="7">Casablanca → Japan</button>
+          <button type="button" class="route-chip" data-from="Paris, France" data-to="Marrakech, Morocco" data-days="5">Paris → Marrakech</button>
+          <button type="button" class="route-chip" data-from="London, UK" data-to="Lisbon, Portugal" data-days="4">London → Lisbon</button>
+          <button type="button" class="route-chip" data-from="New York, USA" data-to="Rome, Italy" data-days="6">New York → Rome</button>
+        </div>
+      </div>
+
+      <form id="tripForm" autocomplete="off">
+        <!-- Origin -> Destination Row -->
+        <div class="route-inputs">
+          <div class="field field-route">
+            <label for="originInput">
+              <span class="label-dot dot-teal"></span>
+              Flying From (City, Country or Airport)
+            </label>
+            <input
+              type="text"
+              id="originInput"
+              name="origin"
+              placeholder="e.g. Casablanca, Morocco or CDG"
+              required
+            />
+          </div>
+
+          <button type="button" class="swap-btn" id="swapRouteBtn" title="Swap origin and destination" aria-label="Swap origin and destination">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <div class="field field-route">
+            <label for="destinationInput">
+              <span class="label-dot dot-terra"></span>
+              Going To (Country or City)
+            </label>
+            <input
+              type="text"
+              id="destinationInput"
+              name="destination"
+              placeholder="e.g. Japan, Kyoto, Italy, Thailand"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="ticket-divider" aria-hidden="true"></div>
+
+        <!-- Core Trip Parameters -->
+        <div class="params-grid">
+          <div class="field">
+            <label for="daysInput">Duration (Days)</label>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-target="daysInput" data-delta="-1" aria-label="Decrease days">−</button>
+              <input type="number" id="daysInput" name="days" value="7" min="1" max="14" />
+              <button type="button" class="step-btn" data-target="daysInput" data-delta="1" aria-label="Increase days">+</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="travelersInput">Travelers</label>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-target="travelersInput" data-delta="-1" aria-label="Decrease travelers">−</button>
+              <input type="number" id="travelersInput" name="travelers" value="2" min="1" max="10" />
+              <button type="button" class="step-btn" data-target="travelersInput" data-delta="1" aria-label="Increase travelers">+</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="startDateInput">Start Date <span class="opt">(optional)</span></label>
+            <input type="date" id="startDateInput" name="start_date" />
+          </div>
+
+          <div class="field">
+            <label for="currencyInput">Currency &amp; Target <span class="opt">(optional)</span></label>
+            <div class="inline-pair">
+              <select id="currencyInput" name="currency" aria-label="Currency">
+                <option value="USD" selected>USD $</option>
+                <option value="EUR">EUR €</option>
+                <option value="GBP">GBP £</option>
+                <option value="MAD">MAD</option>
+                <option value="CAD">CAD $</option>
+              </select>
+              <input type="text" id="budgetAmountInput" name="budget_amount" placeholder="e.g. 2500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Budget Style -->
+        <div class="field-group">
+          <span class="group-label">Travel Comfort</span>
+          <div class="style-pills" role="radiogroup" aria-label="Budget style">
+            <label class="style-pill">
+              <input type="radio" name="budget_style" value="Backpacker" />
+              <span><strong>Backpacker</strong><small>Hostels &amp; street food</small></span>
+            </label>
+            <label class="style-pill">
+              <input type="radio" name="budget_style" value="Smart Value" />
+              <span><strong>Smart Value</strong><small>Clean stays, great value</small></span>
+            </label>
+            <label class="style-pill">
+              <input type="radio" name="budget_style" value="Mid-Range" checked />
+              <span><strong>Mid-Range</strong><small>Boutique comfort</small></span>
+            </label>
+            <label class="style-pill">
+              <input type="radio" name="budget_style" value="Luxury" />
+              <span><strong>Luxury</strong><small>5-star &amp; curated dining</small></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Interests -->
+        <div class="field-group">
+          <span class="group-label">What excites you most?</span>
+          <div class="interest-chips" id="interestChips">
+            <button type="button" class="chip active" data-value="Food & Markets">🍜 Food &amp; Markets</button>
+            <button type="button" class="chip active" data-value="Culture & History">🏛 Culture &amp; History</button>
+            <button type="button" class="chip" data-value="Nature & Views">🌿 Nature &amp; Views</button>
+            <button type="button" class="chip active" data-value="Hidden Gems">✨ Hidden Gems</button>
+            <button type="button" class="chip" data-value="Shopping">🛍 Shopping</button>
+            <button type="button" class="chip" data-value="Nightlife">🌙 Nightlife</button>
+            <button type="button" class="chip" data-value="Family Friendly">👨‍👩‍👧 Family Friendly</button>
+            <button type="button" class="chip" data-value="Slow & Relaxed">☕ Slow &amp; Relaxed</button>
+          </div>
+        </div>
+
+        <!-- Freeform Notes -->
+        <div class="field">
+          <label for="notesInput">Extra Notes <span class="opt">(optional)</span></label>
+          <textarea
+            id="notesInput"
+            name="notes"
+            rows="2"
+            placeholder="e.g. Halal or vegetarian meals preferred, love scenic train rides, avoid early mornings, include a day trip..."
+          ></textarea>
+        </div>
+
+        <!-- Submit Row -->
+        <div class="form-footer">
+          <div class="free-note">
+            <svg viewBox="0 0 20 20" fill="none" class="icon-sm">
+              <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M10 9v4M10 6.5h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span>Powered by free sources: <strong>airportsdata</strong>, <strong>adsb.lol</strong>, <strong>Open-Meteo</strong>, <strong>Tavily</strong> &amp; <strong>Groq</strong>.</span>
+          </div>
+          <button type="submit" class="btn btn-primary" id="generateBtn">
+            <span class="btn-plane" aria-hidden="true">✈</span>
+            <span id="generateBtnText">Generate My Travel Plan</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Error banner -->
+    <div class="error-banner hidden" id="errorBanner" role="alert">
+      <strong id="errorTitle">Something went sideways</strong>
+      <p id="errorMessage"></p>
+      <button type="button" class="btn btn-ghost btn-sm" id="dismissErrorBtn">Dismiss</button>
+    </div>
+
+    <!-- Multi-agent progress panel -->
+    <section class="progress-panel hidden" id="progressPanel" aria-live="polite">
+      <div class="progress-head">
+        <div class="live-status">
+          <span class="spinner" aria-hidden="true"></span>
+          <div>
+            <div class="live-kicker" id="liveStageKicker">LAUNCHING WORKFLOW</div>
+            <div class="live-message" id="liveStatusMessage">Preparing your multi-agent travel crew...</div>
+          </div>
+        </div>
+        <div class="elapsed-pill">
+          <span class="elapsed-dot"></span>
+          <span id="elapsedTimer">00:00</span>
+        </div>
+      </div>
+
+      <!-- Animated gliding airplane track -->
+      <div class="flight-track" aria-hidden="true">
+        <div class="track-line">
+          <div class="track-fill" id="trackFill"></div>
+        </div>
+        <div class="track-plane" id="trackPlane">
+          <svg viewBox="0 0 36 24" fill="none">
+            <path d="M3 14.5L32 12L17 4L14 11L5.5 10.5L2 14.5Z" fill="#D45D3A"/>
+            <path d="M17 13L14 20.5L18.5 20L24 12.5" fill="#1F6E78"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 4 Animated Agent Cards -->
+      <div class="agent-grid">
+        <!-- Agent 1: Flight -->
+        <article class="agent-card" id="agentCard-flight_agent" data-step="1">
+          <div class="agent-art">
+            <svg viewBox="0 0 64 48" fill="none" class="agent-svg svg-flight">
+              <path d="M8 34 C 22 10, 42 10, 56 30" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 3" opacity="0.45"/>
+              <circle cx="8" cy="34" r="3" fill="#1F6E78"/>
+              <circle cx="56" cy="30" r="3" fill="#D45D3A"/>
+              <g class="mini-plane-anim">
+                <path d="M23 20 L39 14 L32 27 L29.5 21.5 Z" fill="#D45D3A"/>
+              </g>
+            </svg>
+          </div>
+          <div class="agent-info">
+            <div class="agent-top">
+              <span class="agent-num">01</span>
+              <span class="agent-state-badge">Waiting</span>
+            </div>
+            <h3>Flight Agent</h3>
+            <p class="agent-sub">Free radar (adsb.lol), hubs &amp; Tavily fares</p>
+            <div class="agent-result-chip hidden" id="chip-flight_agent"></div>
+          </div>
+        </article>
+
+        <!-- Agent 2: Hotel -->
+        <article class="agent-card" id="agentCard-hotel_agent" data-step="2">
+          <div class="agent-art">
+            <svg viewBox="0 0 64 48" fill="none" class="agent-svg svg-hotel">
+              <rect x="16" y="10" width="32" height="32" rx="3" fill="#E9F2F1" stroke="#1F6E78" stroke-width="1.6"/>
+              <path d="M26 42V33H38V42" fill="#1F6E78"/>
+              <rect class="win w1" x="22" y="16" width="6" height="5" rx="1" fill="#D99B26"/>
+              <rect class="win w2" x="36" y="16" width="6" height="5" rx="1" fill="#D99B26"/>
+              <rect class="win w3" x="22" y="24" width="6" height="5" rx="1" fill="#D99B26"/>
+              <rect class="win w4" x="36" y="24" width="6" height="5" rx="1" fill="#D99B26"/>
+              <line x1="12" y1="42" x2="52" y2="42" stroke="#1F6E78" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="agent-info">
+            <div class="agent-top">
+              <span class="agent-num">02</span>
+              <span class="agent-state-badge">Waiting</span>
+            </div>
+            <h3>Hotel Agent</h3>
+            <p class="agent-sub">Best neighborhoods &amp; curated stays</p>
+            <div class="agent-result-chip hidden" id="chip-hotel_agent"></div>
+          </div>
+        </article>
+
+        <!-- Agent 3: Itinerary -->
+        <article class="agent-card" id="agentCard-itinerary_agent" data-step="3">
+          <div class="agent-art">
+            <svg viewBox="0 0 64 48" fill="none" class="agent-svg svg-itinerary">
+              <path d="M10 15L24 11L40 15L54 11V37L40 41L24 37L10 41V15Z" fill="#FDF3DC" stroke="#D99B26" stroke-width="1.6" stroke-linejoin="round"/>
+              <line x1="24" y1="11" x2="24" y2="37" stroke="#D99B26" stroke-width="1.2" opacity="0.6"/>
+              <line x1="40" y1="15" x2="40" y2="41" stroke="#D99B26" stroke-width="1.2" opacity="0.6"/>
+              <g class="pin-bounce">
+                <path d="M32 10C28.7 10 26 12.6 26 15.8C26 20.1 32 26 32 26C32 26 38 20.1 38 15.8C38 12.6 35.3 10 32 10Z" fill="#D45D3A"/>
+                <circle cx="32" cy="15.8" r="2.2" fill="#FFFFFF"/>
+              </g>
+            </svg>
+          </div>
+          <div class="agent-info">
+            <div class="agent-top">
+              <span class="agent-num">03</span>
+              <span class="agent-state-badge">Waiting</span>
+            </div>
+            <h3>Itinerary Agent</h3>
+            <p class="agent-sub">Weather-aware day-by-day route</p>
+            <div class="agent-result-chip hidden" id="chip-itinerary_agent"></div>
+          </div>
+        </article>
+
+        <!-- Agent 4: Final Response -->
+        <article class="agent-card" id="agentCard-final_agent" data-step="4">
+          <div class="agent-art">
+            <svg viewBox="0 0 64 48" fill="none" class="agent-svg svg-final">
+              <rect x="16" y="8" width="32" height="34" rx="4" fill="#FFFFFF" stroke="#1E242B" stroke-width="1.6"/>
+              <line x1="22" y1="16" x2="42" y2="16" stroke="#D5CAB9" stroke-width="2" stroke-linecap="round"/>
+              <line x1="22" y1="22" x2="36" y2="22" stroke="#D5CAB9" stroke-width="2" stroke-linecap="round"/>
+              <g class="stamp-drop" transform="translate(34 31) rotate(-14)">
+                <circle cx="0" cy="0" r="10" fill="#FBEAE3" stroke="#D45D3A" stroke-width="1.6"/>
+                <path d="M-4 0L-1 3L4.5 -3" stroke="#D45D3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </svg>
+          </div>
+          <div class="agent-info">
+            <div class="agent-top">
+              <span class="agent-num">04</span>
+              <span class="agent-state-badge">Waiting</span>
+            </div>
+            <h3>Final Guide Agent</h3>
+            <p class="agent-sub">Budget chart, tips &amp; PDF-ready guide</p>
+            <div class="agent-result-chip hidden" id="chip-final_agent"></div>
+          </div>
+        </article>
+      </div>
+
+      <div class="activity-feed" id="activityFeed"></div>
+    </section>
+
+    <!-- Completion banner -->
+    <div class="celebration-banner hidden" id="celebrationBanner">
+      <div class="celebration-stamp">PASSPORT STAMPED</div>
+      <span class="celebration-text">Your itinerary is ready — scroll down to explore, tweak, or download as PDF.</span>
+      <span class="celebration-plane" aria-hidden="true">✈</span>
+    </div>
+
+    <!-- Generated travel report -->
+    <section class="report-shell hidden" id="reportShell">
+      <!-- Report Action Bar / Hero Boarding Pass -->
+      <div class="report-hero" id="reportHero">
+        <div class="report-hero-top">
+          <div class="report-route-stamp" id="reportRouteStamp">CMN → HND</div>
+          <div class="report-actions no-print">
+            <button type="button" class="btn btn-light btn-sm" id="copyMdBtn">
+              <svg viewBox="0 0 20 20" fill="none" class="icon-sm">
+                <rect x="7" y="7" width="9" height="9" rx="1.8" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M4 13V5a2 2 0 0 1 2-2h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              Copy Markdown
+            </button>
+            <button type="button" class="btn btn-light btn-sm" id="printBtn">
+              <svg viewBox="0 0 20 20" fill="none" class="icon-sm">
+                <path d="M5 7V3h10v4M5 14H3V8h14v6h-2" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                <rect x="5" y="12" width="10" height="5" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+              Print
+            </button>
+            <button type="button" class="btn btn-accent btn-sm" id="downloadPdfBtn">
+              <svg viewBox="0 0 20 20" fill="none" class="icon-sm">
+                <path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 16h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span id="pdfBtnText">Download PDF</span>
+            </button>
+          </div>
+        </div>
+
+        <h2 class="report-title" id="reportTitle">Your Travel Plan</h2>
+        <p class="report-tagline" id="reportTagline"></p>
+
+        <div class="report-stats-grid" id="reportStatsGrid"></div>
+      </div>
+
+      <!-- Sticky Section Jump Navigation -->
+      <nav class="section-nav no-print" aria-label="Travel plan sections">
+        <a href="#sec-summary" class="nav-pill active">1. Summary</a>
+        <a href="#sec-flights" class="nav-pill">2. Flights</a>
+        <a href="#sec-hotels" class="nav-pill">3. Hotels</a>
+        <a href="#sec-itinerary" class="nav-pill">4. Itinerary</a>
+        <a href="#sec-budget" class="nav-pill">5. Budget</a>
+        <a href="#sec-tips" class="nav-pill">6. Recommendations</a>
+      </nav>
+
+      <!-- 1. Trip Summary -->
+      <section class="report-section" id="sec-summary">
+        <div class="section-head">
+          <span class="section-num">01</span>
+          <div>
+            <h3>Trip Summary</h3>
+            <p class="section-sub">The pace, route, and destination overview</p>
+          </div>
+        </div>
+        <div class="summary-grid">
+          <div class="summary-prose" id="summaryProse"></div>
+          <aside class="weather-card" id="weatherCard"></aside>
+        </div>
+        <div class="highlights-strip" id="highlightsStrip"></div>
+      </section>
+
+      <!-- 2. Flight Information -->
+      <section class="report-section" id="sec-flights">
+        <div class="section-head">
+          <span class="section-num">02</span>
+          <div>
+            <h3>Flight Information</h3>
+            <p class="section-sub">Airports, distance, free live ADS-B data &amp; estimated fares</p>
+          </div>
+        </div>
+        <div class="route-visual-card" id="routeVisualCard"></div>
+        <div id="flightContent"></div>
+      </section>
+
+      <!-- 3. Hotel Suggestions -->
+      <section class="report-section" id="sec-hotels">
+        <div class="section-head">
+          <span class="section-num">03</span>
+          <div>
+            <h3>Hotel Suggestions</h3>
+            <p class="section-sub">Top neighborhoods and curated stays across every comfort tier</p>
+          </div>
+        </div>
+        <div class="neighborhood-row" id="neighborhoodRow"></div>
+        <div class="hotel-grid" id="hotelGrid"></div>
+      </section>
+
+      <!-- 4. Day-by-Day Itinerary -->
+      <section class="report-section" id="sec-itinerary">
+        <div class="section-head section-head-split">
+          <div class="section-head-left">
+            <span class="section-num">04</span>
+            <div>
+              <h3>Day-by-Day Itinerary</h3>
+              <p class="section-sub">Clustered daily routes so you spend time exploring, not commuting</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm no-print" id="toggleAllDaysBtn">Collapse All</button>
+        </div>
+        <div class="itinerary-timeline" id="itineraryTimeline"></div>
+      </section>
+
+      <!-- 5. Estimated Budget -->
+      <section class="report-section" id="sec-budget">
+        <div class="section-head">
+          <span class="section-num">05</span>
+          <div>
+            <h3>Estimated Budget</h3>
+            <p class="section-sub">Realistic cost breakdown for your whole trip and per traveler</p>
+          </div>
+        </div>
+        <div class="budget-grid" id="budgetGrid"></div>
+      </section>
+
+      <!-- 6. Final Recommendations -->
+      <section class="report-section" id="sec-tips">
+        <div class="section-head">
+          <span class="section-num">06</span>
+          <div>
+            <h3>Final Recommendations</h3>
+            <p class="section-sub">Packing checklist, local transit, currency &amp; cultural tips</p>
+          </div>
+        </div>
+        <div id="tipsContent"></div>
+      </section>
+
+      <!-- Follow-up refinement -->
+      <section class="followup-card no-print" id="followupCard">
+        <div class="followup-head">
+          <span class="followup-badge">MEMORY ACTIVE</span>
+          <h3>Refine this trip</h3>
+          <p>Your conversation is checkpointed. Ask to swap hotels, lighten a day, add foodie spots, or adjust budget.</p>
+        </div>
+        <form id="followupForm" class="followup-form">
+          <input
+            type="text"
+            id="followupInput"
+            placeholder="e.g. Make Day 3 more relaxed and add a vegetarian dinner spot..."
+            required
+          />
+          <button type="submit" class="btn btn-teal" id="followupBtn">
+            <span id="followupBtnText">Update Plan</span>
+          </button>
+        </form>
+        <div class="followup-suggestions">
+          <button type="button" class="chip chip-sm followup-chip">Make the pace more relaxed</button>
+          <button type="button" class="chip chip-sm followup-chip">Add more budget-friendly hotel options</button>
+          <button type="button" class="chip chip-sm followup-chip">Include a scenic day trip</button>
+          <button type="button" class="chip chip-sm followup-chip">Focus more on local street food</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer no-print">
+    <div class="container footer-inner">
+      <span>Wayfarer · Multi-Agent Travel Planner</span>
+      <span>LangGraph · Groq · Tavily · Open-Meteo · adsb.lol · Render PostgreSQL</span>
+    </div>
+  </footer>
+
+  <!-- Saved trips drawer -->
+  <div class="drawer-overlay hidden" id="drawerOverlay"></div>
+  <aside class="history-drawer hidden" id="historyDrawer" aria-label="Saved trips history">
+    <div class="drawer-head">
+      <div>
+        <span class="ticket-label">LONG-TERM MEMORY</span>
+        <h3>Saved Trips</h3>
+      </div>
+      <button type="button" class="icon-close" id="closeHistoryBtn" aria-label="Close saved trips">×</button>
+    </div>
+    <p class="drawer-db-note" id="drawerDbNote"></p>
+    <div class="drawer-list" id="savedTripsList"></div>
+  </aside>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>
